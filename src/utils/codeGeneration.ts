@@ -11,36 +11,29 @@ export function generateEnhancedReactComponent(
   tokens: DesignTokens,
   analysis: FileAnalysis | null
 ): string {
-  const componentName = sanitizeComponentName(node.name || 'GeneratedComponent');
-  const imports = generateImports();
-  const component = generateComponentStructure(node, tokens, componentName);
-  
-  return `${imports}\n\n${component}`;
+  // Generate only JSX with Tailwind classes - no imports, no logic, no exports
+  const jsx = generateJSX(node, tokens);
+  return jsx;
 }
 
+// This function is no longer needed but kept for backward compatibility
 function generateImports(): string {
-  return `import React from 'react';`;
+  return ''; // No imports per user requirements
 }
 
+// This function now generates only JSX
 function generateComponentStructure(
   node: FigmaNode,
   tokens: DesignTokens,
   componentName: string
 ): string {
+  // Return only the JSX structure without function wrapper or exports
   const jsx = generateJSX(node, tokens);
-  const styles = generateTailwindStyles(node, tokens);
-  
-  return `const ${componentName} = () => {
-  return (
-${jsx}
-  );
-};
-
-export default ${componentName};`;
+  return jsx;
 }
 
-function generateJSX(node: FigmaNode, tokens: DesignTokens, depth: number = 1): string {
-  const indent = '  '.repeat(depth + 1);
+function generateJSX(node: FigmaNode, tokens: DesignTokens, depth: number = 0): string {
+  const indent = '  '.repeat(depth);
   const nodeAny = node as any;
   
   // Determine the appropriate HTML element

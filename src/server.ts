@@ -1,71 +1,92 @@
 import express from 'express';
 import { createServer } from 'http';
-import { Server as SocketIOServer } from 'socket.io';
-import dotenv from 'dotenv';
+import cors from 'cors';
 import { corsMiddleware } from './middleware/cors';
-import { SocketHandler } from './socket/socketHandler';
-import routes from './routes';
-import { PrismaClient } from '@prisma/client';
-
-// Load environment variables
-dotenv.config();
+import routes from './routes'; // Import the actual routes file
 
 const app = express();
 const server = createServer(app);
-const io = new SocketIOServer(server, {
-  cors: {
-    origin: true, // Allow all origins
-    methods: ["GET", "POST"],
-    credentials: true
-  }
-});
-
-const prisma = new PrismaClient();
-const PORT = process.env.PORT || 8080;
+const PORT = process.env.PORT || 3000;
 
 // Middleware
 app.use(corsMiddleware);
-app.use(express.json({ limit: '10mb' })); // Increased limit for images
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '50mb' })); // Increased limit for base64 images
+app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+// Request logging middleware
+app.use((req, res, next) => {
+  console.log(`📝 ${new Date().toISOString()} - ${req.method} ${req.path}`);
+  next();
+});
 
 // Routes
-app.use('/api', routes);
+app.use('/api', routes); // All HTTP routes under /api prefix
 
 // Root endpoint
 app.get('/', (req, res) => {
   res.json({
-    message: 'Figma Socket Server is running! 🚀',
-    version: '1.0.0',
+    success: true,
+    message: 'Figma Processing Server - HTTP API',
+    version: '2.0.0',
+    endpoints: {
+      auth: {
+        login: 'POST /api/auth/login'
+      },
+      claude: {
+        configure: 'POST /api/claude/configure'
+      },
+      design: {
+        process: 'POST /api/design/process'
+      },
+      figma: {
+        process: 'POST /api/figma/process'
+      },
+      status: 'GET /api/status',
+      health: 'GET /api/health'
+    },
     timestamp: new Date().toISOString()
   });
 });
 
-// Initialize Socket Handler
-const socketHandler = new SocketHandler(io);
+// Global error handler
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  console.error('❌ Unhandled error:', err);
+  res.status(500).json({
+    success: false,
+    message: 'Internal server error',
+    error: process.env.NODE_ENV === 'development' ? err.message : 'Something went wrong'
+  });
+});
+
+// 404 handler
+app.use('*', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'Endpoint not found',
+    path: req.originalUrl
+  });
+});
 
 // Start server
 server.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);
-  console.log(`🌐 HTTP: http://localhost:${PORT}`);
-  console.log(`🔌 WebSocket: ws://localhost:${PORT}`);
-  console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`🌐 API endpoints available at http://localhost:${PORT}/api`);
+  console.log(`📋 API documentation available at http://localhost:${PORT}`);
 });
 
 // Graceful shutdown
-process.on('SIGTERM', async () => {
-  console.log('👋 SIGTERM received, shutting down gracefully');
-  await prisma.$disconnect();
+process.on('SIGTERM', () => {
+  console.log('🛑 SIGTERM received, shutting down gracefully...');
   server.close(() => {
-    console.log('✅ Server closed');
+    console.log('✅ Process terminated');
     process.exit(0);
   });
 });
 
-process.on('SIGINT', async () => {
-  console.log('👋 SIGINT received, shutting down gracefully');
-  await prisma.$disconnect();
+process.on('SIGINT', () => {
+  console.log('🛑 SIGINT received, shutting down gracefully...');
   server.close(() => {
-    console.log('✅ Server closed');
+    console.log('✅ Process terminated');
     process.exit(0);
   });
 });
